@@ -1,0 +1,68 @@
+# podman compose up --build                      scripted model
+# podman compose --profile llm up --build        with Ollama (set MODEL_MODE=ollama in .env)
+name: bank-poc
+
+x-service: &service
+  build: { context: ., dockerfile: Containerfile }
+  image: localhost/bank-poc:latest
+  environment: &addresses
+    ISSUER: http://keycloak:8080/realms/bank
+    CORE_URL: http://core-banking:8001
+    FRAUD_URL: http://fraud-agent:8002
+    MERCHANT_URL: http://merchant-agent:8003
+    ASSISTANT_URL: http://bank-assistant:8000
+    OLLAMA_URL: http://ollama:11434
+    OLLAMA_MODEL: ${OLLAMA_MODEL:-ibm/granite4:3b}
+    MODEL_MODE: ${MODEL_MODE:-scripted}
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?copy .env.example to .env first}
+      ASSISTANT_SECRET: ${ASSISTANT_SECRET:?copy .env.example to .env first}
+      CORE_SECRET: ${CORE_SECRET:?copy .env.example to .env first}
+    volumes: ["./keycloak:/opt/keycloak/data/import:ro"]
+    ports: ["127.0.0.1:8080:8080"]
+
+  fraud-agent:
+    <<: *service
+    command: uvicorn bank.fraud_agent:app --host 0.0.0.0 --port 8002 --log-level warning
+
+  merchant-agent:
+    <<: *service
+    command: uvicorn bank.merchant_agent:app --host 0.0.0.0 --port 8003 --log-level warning
+
+  core-banking:
+    <<: *service
+    command: uvicorn bank.core_banking:app --host 0.0.0.0 --port 8001 --log-level warning
+    environment:
+      <<: *addresses
+      CORE_SECRET: ${CORE_SECRET}
+
+  bank-assistant:
+    <<: *service
+    command: uvicorn bank.assistant:app --host 0.0.0.0 --port 8000 --log-level warning
+    environment:
+      <<: *addresses
+      ASSISTANT_SECRET: ${ASSISTANT_SECRET}
+    ports: ["127.0.0.1:8000:8000"]
+
+  # podman compose --profile demo run --rm demo
+  demo:
+    <<: *service
+    profiles: ["demo"]
+    command: python demo.py all
+    environment:
+      <<: *addresses
+      ASSISTANT_SECRET: ${ASSISTANT_SECRET}
+
+  ollama:
+    image: docker.io/ollama/ollama:latest
+    profiles: ["llm"]
+    volumes: ["ollama:/root/.ollama"]
+
+volumes:
+  ollama:

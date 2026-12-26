@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The 2 am payment simulator</title>
+<meta name="claude:search" content="An interactive simulator that walks through AI agents handling a disputed bank payment with A2A, MCP and OAuth tokens. Play or step through the normal run and three attacks, see each message and token, then write your own token and watch it be accepted or refused. A labelled network map on an ice blue ground, with a pink cheque that travels between services. Also a flow diagram, protocol demo or authentication explainer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e6f5fa);--card:light-dark(#fff,#0d3342);--soft:light-dark(#3b5661,#a9c6d1);--line:light-dark(#9fc3d0,#2f5b6c);--hot:light-dark(#d1105c,#ff6fa5);
+--svc:light-dark(#dae8fc,#173f6b);--svcl:light-dark(#2f6db5,#7fb2ee);--agt:light-dark(#ffe6cc,#5c3712);--agtl:light-dark(#c4620a,#f5a55c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:700;line-height:1.1;margin:0}
+.band{padding:clamp(20px,3vw,44px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+button,select{font:600 16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:8px;min-height:44px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+h1{font-size:clamp(32px,4vw,46px)}.lead{max-width:66ch;margin:10px 0 18px}
+#tabs,.ctl{display:flex;flex-wrap:wrap;gap:8px}
+.sim{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;margin-top:20px}
+#map{display:block;width:100%;height:auto}#map text{font:13px Inter,system-ui,sans-serif;fill:var(--ink);text-anchor:middle}#map .n{font-weight:600;font-size:14px}
+.ctl{margin-top:12px;align-items:center}#play{background:var(--hot);border-color:var(--hot);color:light-dark(#fff,#06222e);min-width:92px}#pos{margin-left:auto;font-weight:600}
+.now{background:var(--card);border-radius:12px;padding:20px;min-height:520px}.now h2{font-size:24px;margin:4px 0 8px}.now p{margin:0 0 14px}
+.kind{font-weight:600;color:var(--hot)}
+.chq{border:1.5px solid var(--ink);border-radius:6px;padding:12px 14px;margin:0 0 12px;position:relative}
+.chq b{font:700 19px "Space Grotesk",sans-serif;display:block;overflow-wrap:anywhere}.chq span{display:block;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.chk{list-style:none;padding:0;margin:0 0 14px}.chk li{padding:3px 0;display:grid;grid-template-columns:4.2em minmax(0,1fr)}.bad{color:var(--hot);font-weight:600}
+pre{margin:6px 0 0;padding:12px;background:var(--bg);border-radius:8px;font:13px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto}summary{cursor:pointer;font-weight:600;min-height:30px}
+@media(max-width:899px){.sim{grid-template-columns:minmax(0,1fr)}.now{min-height:0}}
+</style>
+<main>
+<section class="band"><div class="in">
+<h1>The 2 am payment</h1>
+<p class="lead">₹85,000 left your card while you slept. Watch AI agents sort it out, then see how each service spots a bad token. The people, companies and messages are made up.</p>
+<div id="tabs" role="group" aria-label="Choose a run"></div>
+<div class="sim"><div>
+<svg id="map" role="img" aria-label="Map of the customer, agents and services"></svg>
+<div class="ctl"><button id="play">Play</button><button id="back">Back</button><button id="next">Next</button>
+<select id="speed" aria-label="Speed"><option value="1.7">Slow</option><option value="1" selected>Normal</option><option value=".5">Fast</option></select><span id="pos"></span></div>
+</div><div class="now" id="now" aria-live="polite"></div></div>
+</div></section>
+<style>
+.steps{background:var(--card)}.steps h2,.own h2{font-size:28px;margin-bottom:16px}
+#list{list-style:none;margin:0;padding:0;columns:2;column-gap:28px}#list li{break-inside:avoid}
+#list button{width:100%;text-align:left;border:0;border-bottom:1.5px solid var(--line);border-radius:0;background:none;font-weight:400;display:grid;grid-template-columns:2em minmax(0,1fr);padding:9px 6px}
+#list button b{font-weight:600}#list small{display:block;font-size:14px;color:var(--soft)}#list .cur{background:var(--ink);color:var(--bg)}#list .cur small{color:inherit}
+@media(max-width:700px){#list{columns:1}}
+</style>
+<section class="band steps"><div class="in"><h2>Every step in this run</h2><ol id="list"></ol></div></section>
+<style>
+.try{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}.try label{display:block;font-weight:600;margin-bottom:14px}.try select{display:block;width:100%;margin-top:4px}
+#res{background:var(--ink);color:var(--bg);border-radius:12px;padding:24px;--hot:light-dark(#ff8ab5,#b80d50)}#res h3{font-size:64px}#res p{margin:6px 0 16px;font-size:18px}
+@media(max-width:700px){.try{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band own"><div class="in"><h2>Write your own token</h2><div class="try"><div>
+<label>Action to try<select id="act"></select></label>
+<label>Token made out to<select id="aud"></select></label>
+<label>Permission on the token<select id="scp"></select></label>
+<label>Token state<select id="exp"><option value="">Still valid</option><option value="1">Expired</option></select></label>
+</div><div id="res" aria-live="polite"></div></div></div></section>
+</main>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+// name, second line, type, wide centre, narrow centre
+const N={cust:['Customer','you','svc',[70,225],[85,42]],asst:['Bank Assistant','agent','agt',[270,225],[85,152]],key:['Keycloak','issues tokens','svc',[270,40],[275,152]],llm:['Local LLM','runs in Ollama','agt',[70,40],[275,42]],
+mcp:['Core Banking','MCP server','svc',[480,225],[275,262]],fraud:['Fraud Agent','agent','agt',[690,225],[275,372]],merch:['Merchant Agent','another company','agt',[480,410],[85,262]],rogue:['Rogue Agent','attacker','bad',[270,410],[85,372]]};
+const E=[['cust','asst'],['asst','llm'],['asst','key'],['asst','mcp'],['key','mcp'],['mcp','fraud'],['asst','merch'],['rogue','merch'],['rogue','mcp']];
+const NAME={'core-banking':'Core Banking','fraud-agent':'Fraud Agent','merchant-agent':'Merchant Agent'};
+const T={bank:{by:'bank-assistant',aud:'core-banking',scope:'tx:read card:freeze dispute:write'},read:{by:'bank-assistant',aud:'core-banking',scope:'tx:read'},fraud:{by:'core-banking',aud:'fraud-agent',scope:'fraud:assess'},merch:{by:'bank-assistant',aud:'merchant-agent',scope:'refund:request'}};
+function check(t,dest,need){ // the same order a real resource server uses
+ if(!t)return{code:401,why:'There is no token at all.',c:[[0,'No token attached']]};
+ const c=[[1,'Issued by Keycloak']];
+ c.push([!t.exp,t.exp?'Token has expired':'Not expired']);if(t.exp)return{code:401,why:'The token is out of date.',c};
+ const a=t.aud===dest;c.push([a,a?'Made out to '+NAME[dest]:'Made out to '+NAME[t.aud]+', not '+NAME[dest]]);if(!a)return{code:401,why:'The token was made out to a different service.',c};
+ const s=t.scope.split(' ').includes(need);c.push([s,s?'Allows '+need:'Does not allow '+need]);
+ return s?{code:200,why:'Right service, right permission.',c}:{code:403,why:'Right service, but this action is not allowed.',c}}
+const mcp=(tool,args,tok=1)=>`POST http://core-banking:8001/mcp\n${tok?'Authorization: Bearer eyJhbGci…\n':''}\n{ "method": "tools/call",\n  "params": {\n    "name": "${tool}",\n    "arguments": ${args} } }`;
+const a2a=(host,txt)=>`POST http://${host}/\nA2A-Version: 1.0\nAuthorization: Bearer eyJhbGci…\n\n{ "method": "SendMessage",\n  "params": { "message": {\n    "role": "ROLE_USER",\n    "parts": [{ "text":\n      "${txt}" }] } } }`;
+const kc=(id,sc)=>`POST http://keycloak:8080/realms/bank/\n     protocol/openid-connect/token\n\ngrant_type=client_credentials\nclient_id=${id}\nclient_secret=…\nscope=${sc}`;
+// from,to,kind,title,text,wire,token,[dest,need]
+const RUN=[
+['The normal run',[
+['cust','asst','Chat','“I didn’t make this payment”','The customer reports ₹85,000 spent at 2:04 am.','"I didn\'t make this ₹85,000 payment."'],
+['asst','llm','Local LLM','The model chooses a tool','The assistant asks the model on this laptop what to do. It picks get_transactions. The message never leaves the machine.','POST http://ollama:11434/api/chat\n\n→ tool_call: get_transactions'],
+['asst','key','Token','A token for Core Banking','The assistant proves who it is and gets a token made out to Core Banking only.',kc('bank-assistant','core-banking'),T.bank],
+['asst','mcp','Agent → MCP','Find the payment','The assistant calls a tool. The MCP server checks the token before it runs anything.',mcp('get_transactions','{ "card": "demo-card" }'),T.bank,['core-banking','tx:read']],
+['mcp','asst','Agent → MCP','Payment found','₹85,000 to Nova Electronics, from a device the bank has not seen before.','{ "content": [{ "type": "text",\n    "text": "₹85,000 · 02:04 · Nova Electronics" }] }'],
+['asst','cust','Chat','“Shall I freeze your card?”','Nothing changes until the customer says yes, which they do.','"Freeze the card and raise a dispute?"\n"Yes."'],
+['asst','mcp','Agent → MCP','Freeze the card','The same token works, because it also allows card:freeze.',mcp('freeze_card','{ "card": "demo-card" }'),T.bank,['core-banking','card:freeze']],
+['asst','mcp','Agent → MCP','Raise the dispute','This tool needs a judgement, so the MCP server will have to ask an agent.',mcp('raise_dispute','{ "transaction": "tx-0204" }'),T.bank,['core-banking','dispute:write']],
+['mcp','key','Token','The MCP server gets its own token','It does not pass on the assistant’s token. It asks for a new one, made out to the Fraud Agent.',kc('core-banking','fraud-agent'),T.fraud],
+['mcp','fraud','MCP → Agent','“Does this look like fraud?”','The tool sends the case to the Fraud Agent over A2A. The agent checks the token, then thinks it over with the local LLM.',a2a('fraud-agent:8002','Assess transaction tx-0204'),T.fraud,['fraud-agent','fraud:assess']],
+['fraud','mcp','MCP → Agent','“Very likely fraud”','Reasons given: new device, unusual hour, and ten times the usual amount.','{ "task": { "status": {\n    "state": "TASK_STATE_COMPLETED" },\n  "artifacts": [{ "parts": [{ "text":\n      "Likely fraud: new device, 2 am" }] }] } }'],
+['mcp','asst','Agent → MCP','Dispute D-1042 is open','The tool’s answer goes back to the assistant, with the fraud reasons attached.','{ "content": [{ "type": "text",\n    "text": "Dispute D-1042 opened" }] }'],
+['asst','merch','Agent → Agent (A2A)','Read the merchant’s Agent Card','The card is public. It says what the agent can do and which kind of login it needs.','GET http://merchant-agent:8003/\n    .well-known/agent-card.json\n\n→ skills: check_order, start_refund\n→ security: OAuth 2.0'],
+['asst','key','Token','A second token, for the merchant','The Core Banking token would be refused there, so the assistant gets another one.',kc('bank-assistant','merchant-agent'),T.merch],
+['asst','merch','Agent → Agent (A2A)','“Please refund this order”','Two companies’ agents talk directly. The merchant checks the token first.',a2a('merchant-agent:8003','Refund tx-0204, dispute D-1042'),T.merch,['merchant-agent','refund:request']],
+['merch','asst','Agent → Agent (A2A)','Refund started','The order had not shipped, so the merchant cancels it and starts the refund.','{ "task": { "status": {\n    "state": "TASK_STATE_COMPLETED" } } }'],
+['asst','cust','Chat','“You’re covered”','Card frozen, dispute D-1042 open, ₹85,000 refund on its way.','"Card frozen. Refund started."']]],
+['Attack: no token',[
+['rogue','mcp','Attack','Try the door','The Rogue Agent calls Core Banking and simply hopes nobody checks.',mcp('get_transactions','{ "card": "demo-card" }',0),null,['core-banking','tx:read']],
+['mcp','rogue','Attack','Refused, with directions','The 401 reply says where a genuine client can get a token. The attacker has no account there.','HTTP/1.1 401 Unauthorized\nWWW-Authenticate: Bearer\n  resource_metadata="http://core-banking:8001/\n  .well-known/oauth-protected-resource/mcp"']]],
+['Attack: stolen token',[
+['rogue','merch','Attack','“Send the refund to me”','The Rogue Agent has stolen a genuine Core Banking token and tries it on the merchant.',a2a('merchant-agent:8003','Refund tx-0204 to my account'),T.bank,['merchant-agent','refund:request']],
+['merch','rogue','Attack','Right cheque, wrong payee','The token is real, but it is made out to Core Banking, so the merchant refuses it. It would still work at Core Banking until it expires. That is why tokens should last only minutes.','HTTP/1.1 401 Unauthorized\nWWW-Authenticate: Bearer\n  error="invalid_token"']]],
+['Attack: overreach',[
+['asst','key','Token','A read-only token','This time the assistant is given a token that can only look at transactions.',kc('bank-assistant','core-banking-read'),T.read],
+['asst','mcp','Agent → MCP','Tricked into freezing a card','A planted instruction persuades the model to call freeze_card. The model is fooled, but the token does not change.',mcp('freeze_card','{ "card": "someone-else" }'),T.read,['core-banking','card:freeze']],
+['mcp','asst','Agent → MCP','Not allowed','The 403 means: I know who you are, and you may not do this. Permissions hold even when a model is fooled.','HTTP/1.1 403 Forbidden\nWWW-Authenticate: Bearer\n  error="insufficient_scope"\n  scope="card:freeze"']]]];
+let r=0,i=0,playing=false,timer=0,raf=0,narrow=false;
+const still=matchMedia('(prefers-reduced-motion:reduce)');
+const step=()=>RUN[r][1][i],pt=k=>N[k][narrow?4:3],BW=()=>narrow?75:65,BH=29;
+const chq=t=>`<div class="chq"><span>Made out to</span><b>${esc(NAME[t.aud])}</b><span>Issued to ${esc(t.by)}</span><span>Allows ${esc(t.scope.split(' ').join(', '))}</span></div>`;
+const chks=v=>`<ul class="chk">${v.c.map(([ok,l])=>`<li class="${ok?'':'bad'}"><strong>${ok?'Pass':'Fail'}</strong>${esc(l)}</li>`).join('')}</ul>`;
+function edge(a,b){const[p,q]=[pt(a),pt(b)],dx=q[0]-p[0],dy=q[1]-p[1],k=Math.min(dx?BW()/Math.abs(dx):9,dy?BH/Math.abs(dy):9),g=5/Math.hypot(dx,dy);return[[p[0]+dx*(k+g),p[1]+dy*(k+g)],[q[0]-dx*(k+g),q[1]-dy*(k+g)]]}
+function map(){
+ const[f,t,,,,,tok,chk]=step(),v=chk&&check(tok,...chk),bad=v&&v.code!==200;
+ $('map').setAttribute('viewBox',narrow?'0 0 360 414':'0 0 760 446');
+ $('map').innerHTML=E.map(([a,b])=>{const[p,q]=edge(a,b),on=(a===f&&b===t)||(a===t&&b===f);return`<line x1="${p[0]}" y1="${p[1]}" x2="${q[0]}" y2="${q[1]}" stroke="var(${on?(bad?'--hot':'--ink'):'--line'})" stroke-width="${on?3:1.5}"/>`}).join('')+
+ Object.entries(N).map(([k,n])=>{const[x,y]=pt(k),on=k===f||k===t,c=n[2]==='bad'?['--card','--hot']:['--'+n[2],'--'+n[2]+'l'];return`<rect x="${x-BW()}" y="${y-BH}" width="${BW()*2}" height="${BH*2}" rx="8" fill="var(${c[0]})" stroke="var(${c[1]})" stroke-width="${on?3.5:1.5}"${n[2]==='bad'?' stroke-dasharray="6 4"':''}/><text class="n" x="${x}" y="${y-3}">${n[0]}</text><text x="${x}" y="${y+16}">${n[1]}</text>`}).join('')+
+ `<g id="pk">${tok?`<rect x="-19" y="-12" width="38" height="24" rx="3" fill="var(--hot)"/><path d="M-13 -4h16M-13 4h9M7 5q3 -5 7 -1" stroke="var(--card)" stroke-width="2" fill="none"/>`:'<circle r="9" fill="var(--hot)"/>'}</g><g id="st"></g>`;
+ const[p,q]=edge(f,t),end=bad?.62:.9;cancelAnimationFrame(raf);
+ const put=k=>{$('pk').setAttribute('transform',`translate(${p[0]+(q[0]-p[0])*k},${p[1]+(q[1]-p[1])*k})`)};
+ const done=()=>{if(v){const[x,y]=pt(t);$('st').innerHTML=`<rect x="${x-24}" y="${y-BH-15}" width="48" height="24" rx="12" fill="var(${bad?'--hot':'--ink'})"/><text x="${x}" y="${y-BH+2}" style="fill:var(--bg);font-weight:600">${v.code}</text>`}};
+ if(still.matches){put(end);done();return}
+ const t0=performance.now(),d=900*$('speed').value;put(0);
+ raf=requestAnimationFrame(function go(n){const k=Math.min(1,Math.max(0,(n-t0)/d));put(end*k*(2-k));k<1?raf=requestAnimationFrame(go):done()});
+}
+function draw(){
+ const s=step(),v=s[7]&&check(s[6],...s[7]),n=RUN[r][1].length;
+ $('tabs').innerHTML=RUN.map((x,k)=>`<button data-r="${k}" class="${k===r?'on':''}" aria-pressed="${k===r}">${x[0]}</button>`).join('');
+ $('now').innerHTML=`<div class="kind">${s[2]}</div><h2>${s[3]}</h2><p>${s[4]}</p>${s[6]?chq(s[6]):''}${v?chks(v):''}<details open><summary>The message, simplified</summary><pre tabindex="0">${esc(s[5])}</pre></details>`;
+ $('list').innerHTML=RUN[r][1].map((x,k)=>`<li><button data-i="${k}" class="${k===i?'cur':''}"${k===i?' aria-current="step"':''}><span>${k+1}</span><span><b>${x[3]}</b><small>${N[x[0]][0]} to ${N[x[1]][0]}</small></span></button></li>`).join('');
+ $('pos').textContent=`Step ${i+1} of ${n}`;$('back').disabled=!i;$('next').disabled=i===n-1;$('play').textContent=playing?'Pause':i===n-1?'Replay':'Play';map();
+}
+function plan(){clearTimeout(timer);if(playing)timer=setTimeout(()=>{if(i<RUN[r][1].length-1){i++;if(i===RUN[r][1].length-1)playing=false;draw();plan()}},(1800+step()[4].length*38)*$('speed').value)}
+function go(k,run=r){r=run;i=Math.max(0,Math.min(k,RUN[r][1].length-1));playing=false;clearTimeout(timer);draw()}
+function toggle(){if(!playing&&i===RUN[r][1].length-1)i=0;playing=!playing;draw();plan()}
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(b){go(0,+b.dataset.r);$('tabs').children[r].focus()}};
+$('list').onclick=e=>{const b=e.target.closest('button');if(b){go(+b.dataset.i);$('list').children[i].firstChild.focus({preventScroll:true});$('map').scrollIntoView({block:'center',behavior:still.matches?'auto':'smooth'})}};
+$('back').onclick=()=>go(i-1);$('next').onclick=()=>go(i+1);$('play').onclick=toggle;$('speed').onchange=plan;
+addEventListener('keydown',e=>{if(e.target.closest('select,pre'))return;if(e.key==='ArrowRight')go(i+1);else if(e.key==='ArrowLeft')go(i-1);else if(e.key===' '&&!e.target.closest('button,summary')){e.preventDefault();toggle()}});
+const ACT=[['Freeze a card','core-banking','card:freeze'],['Read transactions','core-banking','tx:read'],['Assess fraud','fraud-agent','fraud:assess'],['Request a refund','merchant-agent','refund:request']];
+const opt=(v,l)=>`<option value="${v}">${l}</option>`;
+$('act').innerHTML=ACT.map((a,k)=>opt(k,`${a[0]} at ${NAME[a[1]]}`)).join('');
+$('aud').innerHTML=opt('','No token')+Object.entries(NAME).map(x=>opt(...x)).join('');$('aud').value='core-banking';
+$('scp').innerHTML=ACT.map(a=>opt(a[2],a[2])).join('');$('scp').value='tx:read';
+const F=['act','aud','scp','exp'];
+function own(){const a=ACT[$('act').value],none=!$('aud').value,v=check(none?null:{aud:$('aud').value,scope:$('scp').value,exp:!!$('exp').value},a[1],a[2]);
+ $('scp').disabled=$('exp').disabled=none;$('res').innerHTML=`<h3>${v.code}</h3><p>${v.code===200?'Accepted':'Refused'}. ${esc(v.why)}</p>${chks(v)}`}
+F.forEach(k=>$(k).onchange=own);
+let w0=0;const ro=new ResizeObserver(()=>{const w=$('map').parentNode.clientWidth;if(w===w0)return;w0=w;const n=w<560;if(n!==narrow){narrow=n;map()}});
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({r,i,s:$('speed').value,f:F.map(k=>$(k).value)}));
+function start(d){if(d&&RUN[d.r]){r=d.r;i=Math.min(d.i|0,RUN[r][1].length-1);if(d.s)$('speed').value=d.s;d.f?.forEach((v,k)=>{if(F[k])$(F[k]).value=v})}narrow=$('map').parentNode.clientWidth<560;draw();own();ro.observe($('map').parentNode)}
+hot?.ready?hot.ready(start):start(hot?.data);
+}</script>
+</body></html>

@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bank assistant</title>
+<style>:root{color-scheme:light dark}body{margin:0;font:17px/1.5 system-ui,sans-serif;background:light-dark(#dff1f7,#06222e);color:light-dark(#06222e,#e6f5fa)}
+main{max-width:760px;margin:auto;padding:24px 16px}h1{font-size:30px;margin:0 0 4px}small{opacity:.8}#log{margin:18px 0}#log>div{padding:10px 14px;border-radius:10px;margin:8px 0;background:light-dark(#fff,#0d3342);width:fit-content;max-width:88%}
+#log .me{margin-left:auto;background:#06222e;color:#fff}#log .hop{font-size:14px;background:none;border:1px solid;opacity:.85}form{display:flex;gap:8px}input,button{font:inherit;padding:10px 14px;border-radius:8px;border:1px solid}input{flex:1;min-width:0}button{background:#d1105c;color:#fff;border:0}</style></head>
+<body><main><h1>Bank assistant</h1><small>Demo only. The bank, shop and payments are made up.</small><div id="log" aria-live="polite"></div>
+<form><input id="t" aria-label="Message" value="I didn't make this payment" autocomplete="off"><button>Send</button></form></main>
+<script>let session="";const log=document.getElementById("log"),t=document.getElementById("t"),b=document.querySelector("button");
+const add=(c,x)=>{const d=document.createElement("div");d.className=c;d.textContent=x;log.append(d);d.scrollIntoView({block:"nearest"})};
+document.querySelector("form").onsubmit=async e=>{e.preventDefault();const message=t.value.trim();if(!message)return;add("me",message);t.value="";b.disabled=true;
+try{const r=await(await fetch("/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({session,message})})).json();session=r.session||session;(r.trace||[]).forEach(h=>add("hop",h.flow+": "+h.result));add("",r.reply||r.error)}catch{add("","The assistant is not reachable.")}b.disabled=false;t.focus()}</script></body></html>
